@@ -66,8 +66,9 @@ jobs:
       - name: Loopback is blocked by default (SSRF protection)
         shell: bash
         run: |
-          PYTHONPATH=src python -m remmap_llms_lint http://127.0.0.1:9/llms.txt
-          test "$?" = "2"
+          rc=0
+          PYTHONPATH=src python -m remmap_llms_lint http://127.0.0.1:9/llms.txt || rc=$?
+          test "$rc" = "2"
       - name: Live self-check against remmap.com/llms.txt
         shell: bash
         run: |
