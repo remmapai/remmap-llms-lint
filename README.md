@@ -1,16 +1,35 @@
 # remmap-llms-lint
 
+[![CI](https://github.com/remmapai/remmap-llms-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/remmapai/remmap-llms-lint/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/remmap-llms-lint.svg)](https://pypi.org/project/remmap-llms-lint/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![RemMap](https://img.shields.io/badge/RemMap-remmap.com%2Ftools-0b7285.svg)](https://remmap.com/tools)
+
 Zero-dependency Python 3.10+ CLI and GitHub Action that lints **/llms.txt** and **/llms-full.txt** files, locally or from any public **http** or **https** URL. It checks the [llmstxt.org](https://llmstxt.org/) structure, link formatting, duplicate URLs, placeholder content, size and token budgets, optional link health, and optional freshness.
 
 Part of the open-source AI agent tooling ecosystem at [remmap.com/tools](https://remmap.com/tools). See how AI agents read your site at [remmap.com](https://remmap.com).
 
+**More from RemMap:** [Tools](https://remmap.com/tools) · [Threat feed](https://remmap.com/threats) · [Crosswalk drift report](https://remmap.com/reports/crosswalk-drift) · [remmap.com](https://remmap.com)
+
 ## Quick Start
 
-Install from source (Python 3.10+, zero external dependencies):
+Install from PyPI (Python 3.10+, zero external dependencies):
 
 ```bash
-pip install git+https://github.com/remmapai/remmap-llms-lint.git
+pip install remmap-llms-lint
 ```
+
+On macOS/Linux you can also install with Homebrew, and on Windows with Scoop:
+
+~~~bash
+brew install remmapai/tap/remmap-llms-lint
+~~~
+
+~~~powershell
+scoop bucket add remmap https://github.com/remmapai/scoop-bucket
+scoop install remmap/remmap-llms-lint
+~~~
+
 
 Lint a local file or a directory that contains llms.txt:
 
