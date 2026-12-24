@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "remmap-llms-lint"
+version = "0.1.0"
+description = "Zero-dependency llms.txt and llms-full.txt linter for CLI and CI: llmstxt.org structure, link health, token budgets, and freshness."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "RemMap", email = "contact@remmap.com" }]
+dependencies = []
+keywords = ["llms-txt", "llm", "ai-agents", "geo", "seo", "lint", "github-action", "developer-tools"]
+
+[project.urls]
+Homepage = "https://remmap.com/tools"
+Source = "https://github.com/remmapai/remmap-llms-lint"
+
+[project.scripts]
+remmap-llms-lint = "remmap_llms_lint.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

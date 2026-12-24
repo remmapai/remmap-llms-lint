@@ -1,0 +1,154 @@
+name: "RemMap llms.txt Lint"
+description: "Zero-dependency llms.txt and llms-full.txt linter for CI: llmstxt.org structure, link health, token budgets, and freshness."
+author: "RemMap"
+branding:
+  icon: "check-circle"
+  color: "blue"
+
+inputs:
+  target:
+    description: "Local llms.txt file or directory, or a public http/https URL (a site URL resolves to /llms.txt)."
+    required: false
+    default: "llms.txt"
+  include-full:
+    description: "Also lint llms-full.txt alongside llms.txt when it exists (true/false)."
+    required: false
+    default: "false"
+  max-tokens:
+    description: "Optional token budget; fail if the estimated token count exceeds it."
+    required: false
+    default: ""
+  max-bytes:
+    description: "Optional size budget in bytes; fail if the file is larger."
+    required: false
+    default: ""
+  check-links:
+    description: "Check that linked URLs are reachable (true/false)."
+    required: false
+    default: "false"
+  check-staleness:
+    description: "Compare Last-Modified / file mtime with sitemap.xml and linked pages (true/false)."
+    required: false
+    default: "false"
+  allow-private:
+    description: "Allow loopback, private, link-local, and Tailscale IPs (true/false)."
+    required: false
+    default: "false"
+  strict:
+    description: "Treat warnings as failures (true/false)."
+    required: false
+    default: "false"
+  timeout:
+    description: "Per-request timeout in seconds."
+    required: false
+    default: "10"
+  format:
+    description: "Report format written to the report file and step summary: markdown, text, json, or github."
+    required: false
+    default: "markdown"
+  report-file:
+    description: "Path to write the lint report."
+    required: false
+    default: "llms-lint-report.md"
+  fail-on-error:
+    description: "Fail the workflow step when lint errors are found (true/false)."
+    required: false
+    default: "true"
+
+outputs:
+  status:
+    description: "Overall status: pass, pass-with-warnings, fail, or error."
+    value: ${{ steps.run.outputs.status }}
+  errors:
+    description: "Number of errors."
+    value: ${{ steps.run.outputs.errors }}
+  warnings:
+    description: "Number of warnings."
+    value: ${{ steps.run.outputs.warnings }}
+  report-file:
+    description: "Path of the report file written by this run."
+    value: ${{ steps.run.outputs.report-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: run
+      shell: bash
+      env:
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_INCLUDE_FULL: ${{ inputs.include-full }}
+        INPUT_MAX_TOKENS: ${{ inputs.max-tokens }}
+        INPUT_MAX_BYTES: ${{ inputs.max-bytes }}
+        INPUT_CHECK_LINKS: ${{ inputs.check-links }}
+        INPUT_CHECK_STALENESS: ${{ inputs.check-staleness }}
+        INPUT_ALLOW_PRIVATE: ${{ inputs.allow-private }}
+        INPUT_STRICT: ${{ inputs.strict }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_REPORT_FILE: ${{ inputs.report-file }}
+        INPUT_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set +e
+        args=("$INPUT_TARGET")
+        [ "$INPUT_INCLUDE_FULL" = "true" ] && args+=(--include-full)
+        [ -n "$INPUT_MAX_TOKENS" ] && args+=(--max-tokens "$INPUT_MAX_TOKENS")
+        [ -n "$INPUT_MAX_BYTES" ] && args+=(--max-bytes "$INPUT_MAX_BYTES")
+        [ "$INPUT_CHECK_LINKS" = "true" ] && args+=(--check-links)
+        [ "$INPUT_CHECK_STALENESS" = "true" ] && args+=(--check-staleness)
+        [ "$INPUT_ALLOW_PRIVATE" = "true" ] && args+=(--allow-private)
+        [ "$INPUT_STRICT" = "true" ] && args+=(--strict)
+        [ -n "$INPUT_TIMEOUT" ] && args+=(--timeout "$INPUT_TIMEOUT")
+
+        export PYTHONPATH="$ACTION_PATH/src${PYTHONPATH:+:$PYTHONPATH}"
+        python3 -m remmap_llms_lint "${args[@]}" --format github
+        RC=$?
+
+        JSON_TMP="$(mktemp)"
+        python3 -m remmap_llms_lint "${args[@]}" --format json --output "$JSON_TMP" > /dev/null 2>&1
+
+        python3 - "$JSON_TMP" "$INPUT_FORMAT" "$INPUT_REPORT_FILE" "$RC" <<'PY'
+        import json, os, sys
+        from pathlib import Path
+        from remmap_llms_lint.report import render
+
+        json_path, fmt, out_file, rc = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+        gh_out = os.environ.get("GITHUB_OUTPUT")
+        gh_sum = os.environ.get("GITHUB_STEP_SUMMARY")
+
+        def write_out(**kv):
+            if gh_out:
+                with open(gh_out, "a", encoding="utf-8") as f:
+                    for k, v in kv.items():
+                        f.write(f"{k}={v}\n")
+
+        p = Path(json_path)
+        if rc == 2 or not p.exists() or p.stat().st_size == 0:
+            write_out(**{"status": "error", "errors": 0, "warnings": 0, "report-file": ""})
+            sys.exit(0)
+
+        report = json.loads(p.read_text(encoding="utf-8"))
+        rendered = render(report, fmt if fmt in ("text", "json", "markdown", "github") else "markdown")
+        Path(out_file).parent.mkdir(parents=True, exist_ok=True)
+        Path(out_file).write_text(rendered, encoding="utf-8")
+        if fmt != "github":
+            print(rendered)
+        if gh_sum:
+            with open(gh_sum, "a", encoding="utf-8") as f:
+                f.write(render(report, "markdown") + "\n")
+        write_out(**{
+            "status": report["status"],
+            "errors": report["summary"]["errors"],
+            "warnings": report["summary"]["warnings"],
+            "report-file": out_file,
+        })
+        PY
+        rm -f "$JSON_TMP"
+
+        if [ "$INPUT_FAIL_ON_ERROR" = "true" ] && [ "$RC" -ne 0 ]; then
+          exit "$RC"
+        fi
+        if [ "$RC" -eq 2 ]; then
+          exit 2
+        fi
+        exit 0

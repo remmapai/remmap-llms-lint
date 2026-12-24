@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        run: PYTHONPATH=src python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Install package and check entry point
+        run: |
+          python -m pip install .
+          remmap-llms-lint --version
+
+  action-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Create fixture files
+        run: |
+          mkdir -p fixtures/good fixtures/bad
+          printf '# Example\n\n> Summary of the example site.\n\n## Docs\n\n- [Guide](https://example.com/guide.md): Start here\n' > fixtures/good/llms.txt
+          printf 'No title here\n\n## Docs\n- [Broken](javascript:alert(1))\n' > fixtures/bad/llms.txt
+      - name: Composite Action passes on a valid llms.txt
+        id: good
+        uses: ./
+        with:
+          target: fixtures/good/llms.txt
+          max-tokens: "2000"
+      - name: Verify pass outputs
+        shell: bash
+        run: |
+          test "${{ steps.good.outputs.status }}" = "pass"
+          test "${{ steps.good.outputs.errors }}" = "0"
+          test -s llms-lint-report.md
+      - name: Composite Action fails on an invalid llms.txt
+        id: bad
+        uses: ./
+        continue-on-error: true
+        with:
+          target: fixtures/bad/llms.txt
+          format: json
+          report-file: bad-report.json
+      - name: Verify failure behavior
+        shell: bash
+        run: |
+          test "${{ steps.bad.outcome }}" = "failure"
+          test "${{ steps.bad.outputs.status }}" = "fail"
+          test -s bad-report.json
+      - name: Loopback is blocked by default (SSRF protection)
+        shell: bash
+        run: |
+          PYTHONPATH=src python -m remmap_llms_lint http://127.0.0.1:9/llms.txt
+          test "$?" = "2"
+      - name: Live self-check against remmap.com/llms.txt
+        shell: bash
+        run: |
+          PYTHONPATH=src python -m remmap_llms_lint https://remmap.com/llms.txt --include-full --max-tokens 20000
